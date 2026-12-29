@@ -1,0 +1,58 @@
+import * as THREE from 'three';
+import { LIAISONS, LIEUX, type LiaisonId, type Lieu } from '../data';
+import { bloc, boule, groupe, mesh, M, tige } from './mat';
+import { F, rose } from './docs';
+import { alea, fbm, texDe, toile } from './textures';
+
+const PI = Math.PI;
+export const MQ = { w: 4.6, d: 3.7, eau: 0.16, terre: 0.26 };
+export interface Maquette { g: THREE.Group; liaisons: Record<LiaisonId, THREE.Object3D>; pont: THREE.Object3D; pion: THREE.Group; traces: THREE.Group; encoches: THREE.Object3D }
+const V = (p: { x: number; y: number }, y = 0) => new THREE.Vector3(p.x, y, p.y);
+/** Tracé d'une liaison, de a vers b. Les ponts sont droits, les ferries suivent une courbe. */
+export function courbe(id: LiaisonId): THREE.Curve<THREE.Vector3> {
+  const l = LIAISONS[id], a = V(LIEUX[l.a]), b = V(LIEUX[l.b]); if (l.type === 'pont') return new THREE.LineCurve3(a, b);
+  const s = id === 'VN' ? -1 : 1; return new THREE.CubicBezierCurve3(a, new THREE.Vector3(1.45, 0, s * 1.25), new THREE.Vector3(0.8, 0, s * 1.42), b);
+}
+function rive(l: Lieu): THREE.Shape {
+  const s = new THREE.Shape(), r = alea(l.charCodeAt(0) * 31), p: THREE.Vector2[] = [];
+  if (l === 'V') { const q = [[1.18, -0.36], [1.12, 0.05], [1.2, 0.42], [1.42, 0.72], [1.72, 0.98], [2.18, 1.05], [2.2, 0], [2.18, -1.05], [1.75, -0.95], [1.42, -0.7]]; q.forEach((a) => p.push(new THREE.Vector2(a[0], -a[1]))); }
+  else { const [a, b] = { C: [0.5, 0.42], N: [0.62, 0.33], S: [0.62, 0.33], O: [0.42, 0.5] }[l]!, c = LIEUX[l]; for (let i = 0; i < 14; i++) { const t = (i / 14) * 2 * PI, k = 1 + (r() - 0.5) * 0.16; p.push(new THREE.Vector2(c.x + Math.cos(t) * a * k, -(c.y + Math.sin(t) * b * k))); } }
+  s.setFromPoints(new THREE.SplineCurve([...p, p[0]]).getPoints(90)); return s;
+}
+function etiquette(t: string, fond: string | null, enc: string, w: number, h: number) { const c = toile(320, Math.round((320 * h) / w)), x = c.getContext('2d')!; if (fond) { x.fillStyle = fond; x.beginPath(); x.roundRect(4, 4, c.width - 8, c.height - 8, 16); x.fill(); } x.fillStyle = enc; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 ${c.height * 0.76}px ${F.livre}, serif`; x.fillText(t, c.width / 2, c.height * 0.56, c.width - 24); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texDe(c), transparent: true, roughness: 0.8 })); m.rotation.x = -PI / 2; return m; }
+/** Pont rouge en dos d'âne, le prix peint en noir sur une plaque claire du tablier. */
+function pont(l: number, prix: number, droit: number) {
+  const g = groupe(), r = new THREE.MeshStandardMaterial({ color: 0xb5281c, roughness: 0.5 }), larg = 0.27, s = new THREE.Shape(), arc = 0.07; s.moveTo(-l / 2, 0); s.quadraticCurveTo(0, arc * 2, l / 2, 0); s.lineTo(l / 2, -0.07); const n = Math.max(1, Math.round(l / 0.3)); for (let i = n - 1; i >= 0; i--) { const a = -l / 2 + ((i + 0.5) * l) / n; s.lineTo(a + (l / n) * 0.36, -0.1); s.quadraticCurveTo(a, 0.05, a - (l / n) * 0.36, -0.1); } s.lineTo(-l / 2, -0.07);
+  const G = new THREE.ExtrudeGeometry(s, { depth: larg, bevelEnabled: false, curveSegments: 10 }); G.translate(0, 0, -larg / 2); g.add(mesh(G, r)); for (const z of [-1, 1]) { const c = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-l / 2, 0.065, (z * larg) / 2), new THREE.Vector3(0, arc * 2 + 0.065, (z * larg) / 2), new THREE.Vector3(l / 2, 0.065, (z * larg) / 2)); g.add(mesh(new THREE.TubeGeometry(c, 16, 0.014, 6), r)); for (let i = 0; i <= 6; i++) { const q = c.getPoint(i / 6); g.add(mesh(new THREE.BoxGeometry(0.018, 0.075, 0.018), r, q.x, q.y - 0.035, q.z)); } }
+  const e = etiquette(`${prix} CHF`, '#f0dfb4', '#120a06', 0.4, 0.19); e.position.y = Math.abs(Math.sin(droit)) > 0.5 ? arc + 0.13 : arc + 0.022; const p = groupe(e); p.rotation.y = droit; g.add(p); return g;
+}
+export function creerPontAmovible() { const g = groupe(pont(0.56, LIAISONS.CS.prix, 0)); g.children[0].position.y = 0.1; return g; }
+let _m: Maquette | null = null;
+export function creerMaquette(): Maquette {
+  if (_m) return _m;
+  const g = groupe(), { w, d } = MQ; g.userData.tag = 'item:maquette'; g.add(bloc(w, 0.14, d, M.noyer, 0, 0.07, 0, 0.03)); for (const [a, b, l, p] of [[0, -d / 2 + 0.06, w, 0.12], [0, d / 2 - 0.06, w, 0.12], [-w / 2 + 0.06, 0, 0.12, d - 0.24], [w / 2 - 0.06, 0, 0.12, d - 0.24]]) g.add(bloc(l, 0.32, p, M.noyer, a, 0.16, b, 0.025));
+  const k = 420, W = Math.round((w - 0.24) * k), H = Math.round((d - 0.24) * k), c = toile(W, H), x = c.getContext('2d')!, S = 4, im = new ImageData(Math.ceil(W / S), Math.ceil(H / S)); for (let j = 0; j < im.height; j++) for (let i = 0; i < im.width; i++) { const a = fbm(i / 60, j / 60, 4, 64, 64), v = 0.5 + 0.5 * Math.sin((j + a * 60) * 0.5); im.data.set([14 + a * 22 + v * 5, 44 + a * 40 + v * 9, 82 + a * 62 + v * 12, 255], (j * im.width + i) * 4); } const t = toile(im.width, im.height); t.getContext('2d')!.putImageData(im, 0, 0); x.imageSmoothingQuality = 'high'; x.drawImage(t, 0, 0, W, H);
+  const X = (a: number) => W / 2 + a * k, Z = (b: number) => H / 2 + b * k; rose(x, X(-1.75), Z(1.35), 75, 'rgba(235,220,180,.75)');
+  for (const id of ['VN', 'VS'] as const) { const q = courbe(id).getPoints(80); x.strokeStyle = '#7db4e6'; x.lineWidth = 17; x.setLineDash([34, 17]); x.lineCap = 'butt'; x.beginPath(); q.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](X(p.x), Z(p.z))); x.stroke(); x.setLineDash([]); }
+  const eau = mesh(new THREE.PlaneGeometry(w - 0.24, d - 0.24), new THREE.MeshPhysicalMaterial({ map: texDe(c), roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.45 }), 0, MQ.eau, 0, false); eau.rotation.x = -PI / 2; g.add(eau);
+  const ocre = new THREE.MeshStandardMaterial({ color: 0xc48a3c, roughness: 0.8 }), vert = new THREE.MeshStandardMaterial({ color: 0x6d7a45, roughness: 0.95 });
+  for (const l of ['C', 'N', 'O', 'S', 'V'] as Lieu[]) { const s = rive(l), a = new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelSize: 0.03, bevelThickness: 0.02, bevelSegments: 3 }); a.rotateX(-PI / 2); g.add(mesh(a, ocre, 0, MQ.eau, 0)); const b = new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelSize: -0.03, bevelThickness: 0.008, bevelSegments: 2 }); b.rotateX(-PI / 2); g.add(mesh(b, vert, 0, MQ.terre - 0.012, 0)); }
+  // ville : petites maisons rouges, à droite
+  const toit = new THREE.MeshStandardMaterial({ color: 0x9c2d1d, roughness: 0.75 }), mur = new THREE.MeshStandardMaterial({ color: 0xe2cfa4, roughness: 0.9 }), r = alea(99); const maison = (a: number, b: number, s: number, ro: number) => { const m = groupe(mesh(new THREE.BoxGeometry(s, s * 0.75, s * 0.8), mur, 0, s * 0.37)), f = new THREE.Shape(); f.moveTo(-s * 0.48, 0); f.lineTo(s * 0.48, 0); f.lineTo(0, s * 0.55); const q = new THREE.ExtrudeGeometry(f, { depth: s * 1.1, bevelEnabled: false }); q.translate(0, 0, -s * 0.55); q.rotateY(PI / 2); m.add(mesh(q, toit, 0, s * 0.74)); m.position.set(a, MQ.terre, b); m.rotation.y = ro; g.add(m); };
+  for (let i = 0; i < 46; i++) { const a = 1.5 + r() * 0.6, b = (r() - 0.5) * 1.75; if (Math.hypot(a - 1.62, b) < 0.25 || (a < 1.72 && Math.abs(b) > 0.55)) continue; maison(a, b, 0.09 + r() * 0.06, r() * 0.6); } g.add(mesh(new THREE.BoxGeometry(0.13, 0.36, 0.13), mur, 1.98, MQ.terre + 0.18, -0.12)); g.add(mesh(new THREE.ConeGeometry(0.11, 0.26, 4), toit, 1.98, MQ.terre + 0.49, -0.12));
+  const arbre = (a: number, b: number) => g.add(tige(0.01, 0.06, M.noyer, a, MQ.terre + 0.03, b), mesh(new THREE.IcosahedronGeometry(0.05 + r() * 0.02, 1), new THREE.MeshStandardMaterial({ color: 0x4c5d30, roughness: 1 }), a, MQ.terre + 0.09, b)); for (const [a, b] of [[-0.42, -0.27], [0.24, 0.27], [-0.55, -1.32], [0.33, -1.24], [-0.5, 1.33], [0.32, 1.28], [-1.75, -0.32], [-1.8, 0.3], [-1.7, 0.38]]) arbre(a, b);
+  const liaisons = {} as Maquette['liaisons'], bords: Record<string, [number, number]> = { VC: [0.32, 1.16], CO: [0.4, 1.12], ON: [0, 0], NC: [0.27, 0.8], CS: [0.35, 0.92] };
+  for (const [id, l] of Object.entries(LIAISONS) as [LiaisonId, (typeof LIAISONS)[LiaisonId]][]) { const o = groupe(); o.userData.tag = `lien:${id}`; const a = V(LIEUX[l.a]), b = V(LIEUX[l.b]);
+    if (l.type === 'pont') { const L = a.distanceTo(b), dir = b.clone().sub(a).normalize(), long = id === 'VC' ? 0.86 : id === 'CO' ? 0.74 : id === 'ON' ? 1.02 : 0.56, mil = id === 'VC' ? 0.86 : id === 'CO' ? 0.75 : id === 'ON' ? 0.96 : 0.59 ; void L; void bords; const ang = Math.atan2(-dir.z, dir.x), p = pont(long, l.prix, id === 'NC' || id === 'CS' ? -ang : id === 'ON' ? 0 : Math.abs(ang) > 2 ? PI : 0); p.position.copy(a).addScaledVector(dir, id === 'ON' ? L / 2 : mil).setY(MQ.terre + 0.02); p.rotation.y = ang; o.add(p); const z = new THREE.Mesh(new THREE.BoxGeometry(long, 0.3, 0.42), new THREE.MeshBasicMaterial({ visible: false })); z.position.copy(p.position); z.rotation.y = ang; o.add(z); }
+    else { const q = courbe(id), e = etiquette(`${l.prix} CHF`, '#2f6fb4', '#ffffff', 0.52, 0.21), m = q.getPoint(0.52); e.position.set(m.x, MQ.eau + 0.012, m.z); o.add(e); const bat = groupe(bloc(0.24, 0.05, 0.11, M.noyer, 0, 0.03, 0, 0.02)), voile = mesh(new THREE.ConeGeometry(0.075, 0.2, 3), M.papier, 0, 0.17); voile.scale.z = 0.2; bat.add(voile, tige(0.007, 0.24, M.noyer, 0, 0.15)); const n = q.getPoint(0.26), tn = q.getTangent(0.26); bat.position.set(n.x, MQ.eau, n.z); bat.rotation.y = Math.atan2(-tn.z, tn.x); o.add(bat); const z = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q.getPoints(20).slice(4, 17)), 20, 0.15, 6), new THREE.MeshBasicMaterial({ visible: false })); z.position.y = MQ.eau; o.add(z); } liaisons[id] = o; g.add(o); }
+  const encoches = groupe(); for (const y of [0.36, 0.86]) for (const s of [-1, 1]) encoches.add(mesh(new THREE.BoxGeometry(0.05, 0.03, 0.09), M.noir, LIEUX.C.x + s * 0.1, MQ.terre + 0.012, y)); encoches.userData.tag = 'encoches'; const ze = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.62), new THREE.MeshBasicMaterial({ visible: false })); ze.position.set(LIEUX.C.x, MQ.terre, 0.6); encoches.add(ze); g.add(encoches);
+  const pion = groupe(tige(0.075, 0.035, M.ebene, 0, 0.017), tige(0.05, 0.15, M.ebene, 0, 0.1, 0, 0.022), boule(0.052, M.ebene, 0, 0.2)); g.add(pion); const traces = groupe(); g.add(traces); pion.traverse((o) => (o.raycast = () => {}));
+  liaisons.CS.visible = false; pion.position.set(LIEUX.V.x, 0.25, 0);
+  return (_m = { g, liaisons, pont: liaisons.CS, pion, traces, encoches });
+}
+const TON = [0xf4d35e, 0x7fd6c2, 0xffffff];
+/** Dessine le fil laissé par la promenade, jusqu'au centre des lieux. */
+export function dessinerTrace(m: Maquette, ch: LiaisonId[], sens: boolean[], visite: number) {
+  m.traces.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); }); m.traces.clear(); const mat = new THREE.MeshStandardMaterial({ color: TON[visite], roughness: 0.6, emissive: TON[visite], emissiveIntensity: 0.22 }), vus: Record<string, number> = {}, Y = MQ.terre + 0.24;
+  ch.forEach((id, i) => { const n = (vus[id] = (vus[id] ?? 0) + 1) - 1, dec = n === 0 ? 0 : Math.ceil(n / 2) * 0.062 * (n % 2 ? 1 : -1), c = courbe(id), P = c.getPoints(LIAISONS[id].type === 'pont' ? 8 : 40).map((p, k, a) => { const q = a[Math.min(k + 1, a.length - 1)], o = a[Math.max(0, k - 1)], tx = q.x - o.x, tz = q.z - o.z, l = Math.hypot(tx, tz), f = Math.min(1, Math.min(k, a.length - 1 - k) / (a.length * 0.12)); return new THREE.Vector3(p.x - (tz / l) * dec * f, Y + i * 0.0006, p.z + (tx / l) * dec * f); }); const t = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), LIAISONS[id].type === 'pont' ? 12 : 60, 0.021, 8), mat); t.raycast = () => {}; m.traces.add(t); for (const p of [P[0], P.at(-1)!]) { const b = boule(0.028, mat, p.x, p.y, p.z); b.raycast = () => {}; m.traces.add(b); } void sens; });
+}
