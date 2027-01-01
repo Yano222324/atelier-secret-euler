@@ -7,7 +7,7 @@ const PI = Math.PI;
 export const TU = 0.35; // une unité de tangram, en décimètres
 /** Contenant : corps creux, couvercle articulé, contenu réellement posé à l'intérieur. */
 export interface Boite { id: BoxId; g: THREE.Group; w: number; h: number; d: number; dedans: THREE.Group; serrures: Serrure[]; regler(ouvert: boolean, net?: boolean): void; refus(): void; maj(dt: number): boolean; readonly t: number }
-interface Style { w: number; h: number; d: number; ep?: number; fond?: number; couv?: number; corps: keyof typeof M; garniture?: keyof typeof M; metal?: keyof typeof M; genre?: 'coffret' | 'mallette' | 'coffre' | 'livre'; echelleSerrure?: number }
+interface Style { w: number; h: number; d: number; ep?: number; fond?: number; couv?: number; corps: keyof typeof M; garniture?: keyof typeof M; metal?: keyof typeof M; genre?: 'coffret' | 'mallette' | 'coffre' | 'livre'; echelleSerrure?: number; /** ouverture du couvercle, en radians */ angle?: number }
 export const STYLES: Partial<Record<BoxId, Style>> = {
   mallette: { w: 7.6, h: 1.9, d: 4.8, corps: 'cuirBrun', garniture: 'velours', genre: 'mallette' },
   boxPlots: { w: 2.1, h: 0.72, d: 1.75, corps: 'noyer', garniture: 'veloursBleu' },
@@ -18,7 +18,7 @@ export const STYLES: Partial<Record<BoxId, Style>> = {
   livre: { w: 1.35, h: 0.44, d: 1.12, ep: 0.06, couv: 0.07, corps: 'cuirRouge', garniture: 'velours', genre: 'livre', echelleSerrure: 0.62 },
   ponts: { w: 9.4, h: 1.75, d: 4.7, corps: 'cuirVert', garniture: 'lin', genre: 'mallette' },
   boxBois: { w: 2.1, h: 0.6, d: 2.05, ep: 0.08, corps: 'chene', garniture: 'veloursBleu', metal: 'fer' },
-  finale: { w: 5.7, h: 1.6, d: 3.9, corps: 'cuirNoir', garniture: 'velours', genre: 'mallette' },
+  finale: { w: 5.7, h: 1.6, d: 3.9, corps: 'cuirNoir', garniture: 'velours', genre: 'mallette', angle: 1.5 },
   boxEcrits: { w: 1.95, h: 0.8, d: 1.45, corps: 'ebene', garniture: 'velours' },
 };
 /** Position du contenu dans le repère intérieur : x, z, rotation, hauteur. */
@@ -68,7 +68,7 @@ export function creerBoite(id: BoxId): Boite {
     const o = creerSerrure(l), cle = CONTENANTS[id].serrures.length === 1 && o.molettes.length === 0 && !o.levier, k = s.echelleSerrure ?? (cle ? 1.1 : o.levier ? 1.08 : genre === 'coffret' ? Math.min(1, h / 0.82) : 1.5), x = ids.length > 1 ? (i - 0.5) * w * 0.47 : 0;
     o.g.scale.setScalar(k); o.g.position.set(x, cle ? hb * 0.62 : genre === 'livre' ? h * 0.42 : o.levier ? 0.68 : hb * 0.44, d / 2 + (cle ? 0.02 : 0.22 * k)); g.add(o.g); o.largeur *= k; if (!cle) { const y = o.g.position.y + (o.levier ? 0.8 : 0.42) * k; const mo = bloc(0.22 * k, 0.2 * k, 0.05, q, x, Math.min(h - 0.05, y + 0.08 * k), d / 2 + 0.03, 0.015); (mo.position.y > hb ? couv : g).add(mo); if (mo.position.y > hb) mo.position.y -= hb; } return o;
   });
-  return articuler(id, g, { w, h, d }, dedans, serr, (t) => { pivot.rotation.x = -t * (genre === 'coffre' ? 1.5 : 1.85); }, couv);
+  return articuler(id, g, { w, h, d }, dedans, serr, (t) => { pivot.rotation.x = -t * (s.angle ?? (genre === 'coffre' ? 1.5 : 1.85)); }, couv);
 }
 function aplatir(c: THREE.Object3D) { c.updateMatrix(); c.children.forEach((o) => { o.updateMatrix(); const M4 = c.matrix.clone().multiply(o.matrix); (o as THREE.Mesh).geometry.applyMatrix4(M4); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); }); c.position.set(0, 0, 0); c.scale.set(1, 1, 1); }
 const clou = (m: THREE.Material, x: number, y: number, z: number) => { const b = boule(0.05, m, x, y, z); b.scale.z = 0.5; return b; };

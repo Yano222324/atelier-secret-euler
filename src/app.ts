@@ -17,7 +17,7 @@ import { contexteSalle } from './ui/indices';
 export const CLE = 'atelier-euler/partie', CLE_R = 'atelier-euler/reglages';
 /** Chef d'orchestre : relie l'état de la partie, la scène et l'interface. */
 export class App {
-  e: P.Etat; private portables: Partial<Record<BoxId, Boite>> = {}; pile: Vue[] = []; sel: ItemId | null = null; lecteur: Lecteur; ui: Interface; private anciens: P.Etat | null; private temps = 0; private dernier = 0; private attente = 0; reduit = false; private chaud: (() => void)[] = []; private ombre = contact(2.4, 1.9, 0, 0.095, 0, 0.5); jeu = false; intro: Intro;
+  e: P.Etat; private portables: Partial<Record<BoxId, Boite>> = {}; pile: Vue[] = []; sel: ItemId | null = null; lecteur: Lecteur; ui: Interface; private anciens: P.Etat | null; private temps = 0; get horloge() { return this.temps; } private dernier = 0; private attente = 0; reduit = false; private chaud: (() => void)[] = []; private ombre = contact(2.4, 1.9, 0, 0.095, 0, 0.5); jeu = false; intro: Intro;
   constructor(public s: Scene3D) {
     this.anciens = P.restaurer(lire(CLE)); this.e = this.anciens ?? P.nouvellePartie(); this.ombre.visible = false; s.salle.etabli.add(this.ombre); this.intro = new Intro(this); this.ui = new Interface(this); this.lecteur = new Lecteur(this); this.salle.cle; this.brancher(); this.synchroniser(true);
   }

@@ -38,8 +38,8 @@ export class Scene3D {
   salir() { this.rd.shadowMap.needsUpdate = true; }
   rendre() { if (this.haute) this.comp.render(); else this.rd.render(this.autre?.sc ?? this.sc, this.autre?.cam ?? this.cam); }
   montrerAutre(a: AutreScene | null) { this.autre = a; a?.taille(this.W / this.H); this.passe.scene = a?.sc ?? this.sc; this.passe.camera = a?.cam ?? this.cam; this.salir(); }
-  /** Image de la pièce telle que la caméra la cadre en ce moment. */
-  photo() { const d = this.rd.getPixelRatio(); this.image.setSize(Math.round(this.W * d), Math.round(this.H * d)); this.salir(); this.rd.setRenderTarget(this.image); this.rd.render(this.sc, this.cam); this.rd.setRenderTarget(null); this.salir(); return this.image.texture; }
+  /** Image de la pièce vue par `cam`, sans refaire ses ombres (rien n'y bouge). */
+  photo(cam: THREE.Camera = this.cam, ombres = false) { const d = this.rd.getPixelRatio(); this.image.setSize(Math.round(this.W * d), Math.round(this.H * d)); this.rd.shadowMap.needsUpdate = ombres; this.rd.setRenderTarget(this.image); this.rd.render(this.sc, cam); this.rd.setRenderTarget(null); this.salir(); return this.image.texture; }
   /** Vignette d'inventaire : le véritable modèle, photographié à part. */
   vignette(o: THREE.Object3D, n = 160): string {
     const s = new THREE.Scene(); s.environment = this.sc.environment; s.environmentIntensity = 0.6; const L = new THREE.DirectionalLight(0xfff0d8, 1.7); L.position.set(-2, 5, 3); s.add(L, new THREE.HemisphereLight(0xffffff, 0x806040, 0.5)); const pr = o.parent, sp = o.position.clone(), sr = o.rotation.clone(), vi = o.visible; o.visible = true; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); s.add(o); s.updateMatrixWorld(true);
