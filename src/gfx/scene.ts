@@ -11,13 +11,13 @@ export type Toucher = { tags: string[]; point: THREE.Vector3; objet: THREE.Objec
 /** Scène, caméra fixe et rapprochements. La caméra n'est jamais commandée librement par le joueur. */
 export class Scene3D {
   rd: THREE.WebGLRenderer; sc = new THREE.Scene(); cam = new THREE.PerspectiveCamera(40, 1, 1, 160); salle: Salle; private comp: EffectComposer; private bloom: UnrealBloomPass;
-  zone: Zone = { x: 0, y: 0, w: 1, h: 1 }; private cur = { p: new THREE.Vector3(), c: new THREE.Vector3(), w: 1, h: 1, z: { x: 0, y: 0, w: 1, h: 1 } }; private de = structuredCloneP(this.cur); private vers = structuredCloneP(this.cur); private k = 1; duree = 0.95; haute = true; ombres = true; private ray = new THREE.Raycaster(); W = 1; H = 1; /** Volumes de prise élargis, actifs seulement en vue d'ensemble. */ volumes = true;
+  zone: Zone = { x: 0, y: 0, w: 1, h: 1 }; private cur = { p: new THREE.Vector3(), c: new THREE.Vector3(), w: 1, h: 1, z: { x: 0, y: 0, w: 1, h: 1 } }; private de = structuredCloneP(this.cur); private vers = structuredCloneP(this.cur); private k = 1; duree = 0.95; haute = true; ombres = true; private ray = new THREE.Raycaster(); private passe: RenderPass; private image = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); /** Autre scène affichée à la place de la pièce (introduction). */ autre: AutreScene | null = null; W = 1; H = 1; /** Volumes de prise élargis, actifs seulement en vue d'ensemble. */ volumes = true;
   constructor(public cv: HTMLCanvasElement) {
     this.rd = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); this.rd.shadowMap.enabled = true; this.rd.shadowMap.type = THREE.PCFShadowMap; this.rd.shadowMap.autoUpdate = false; this.rd.toneMapping = THREE.ACESFilmicToneMapping; this.rd.toneMappingExposure = 1.0; reglerAniso(this.rd.capabilities.getMaxAnisotropy());
     this.sc.background = new THREE.Color(0x0b0806); this.sc.environment = environnement(this.rd); this.sc.environmentIntensity = 0.42; this.salle = creerSalle(this.sc);
-    this.comp = new EffectComposer(this.rd, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); this.comp.addPass(new RenderPass(this.sc, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.55, 1.0); this.comp.addPass(this.bloom); this.comp.addPass(new OutputPass());
+    this.comp = new EffectComposer(this.rd, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); this.comp.addPass((this.passe = new RenderPass(this.sc, this.cam))); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.55, 1.0); this.comp.addPass(this.bloom); this.comp.addPass(new OutputPass());
   }
-  taille(w: number, h: number) { this.W = w; this.H = h; const d = Math.min(devicePixelRatio || 1, this.haute ? 1.75 : 1); this.rd.setPixelRatio(d); this.rd.setSize(w, h, false); this.comp.setPixelRatio(d); this.comp.setSize(w, h); this.cam.aspect = w / h; this.appliquer(); }
+  taille(w: number, h: number) { this.W = w; this.H = h; const d = Math.min(devicePixelRatio || 1, this.haute ? 1.75 : 1); this.rd.setPixelRatio(d); this.rd.setSize(w, h, false); this.comp.setPixelRatio(d); this.comp.setSize(w, h); this.cam.aspect = w / h; this.autre?.taille(w / h); this.appliquer(); }
   /** Cadre `p` dans la zone libre de l'écran (hors volets et inventaire). */
   aller(p: Pose, zone: Zone, net = false) { this.de = structuredCloneP(this.etat()); this.vers = { p: p.pos.clone(), c: p.cible.clone(), w: p.w, h: p.h, z: { ...zone } }; this.zone = zone; this.k = net ? 1 : 0; if (net) { this.cur = structuredCloneP(this.vers); } this.appliquer(); }
   private etat() { return this.cur; }
@@ -36,7 +36,10 @@ export class Scene3D {
   plan(x: number, y: number, hauteur: number) { const r = this.rayon(x, y), q = new THREE.Vector3(); return r.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -hauteur), q); }
   ecran(p: THREE.Vector3) { const q = p.clone().project(this.cam); return { x: ((q.x + 1) / 2) * this.W, y: ((1 - q.y) / 2) * this.H }; }
   salir() { this.rd.shadowMap.needsUpdate = true; }
-  rendre() { if (this.haute) this.comp.render(); else this.rd.render(this.sc, this.cam); }
+  rendre() { if (this.haute) this.comp.render(); else this.rd.render(this.autre?.sc ?? this.sc, this.autre?.cam ?? this.cam); }
+  montrerAutre(a: AutreScene | null) { this.autre = a; a?.taille(this.W / this.H); this.passe.scene = a?.sc ?? this.sc; this.passe.camera = a?.cam ?? this.cam; this.salir(); }
+  /** Image de la pièce telle que la caméra la cadre en ce moment. */
+  photo() { const d = this.rd.getPixelRatio(); this.image.setSize(Math.round(this.W * d), Math.round(this.H * d)); this.salir(); this.rd.setRenderTarget(this.image); this.rd.render(this.sc, this.cam); this.rd.setRenderTarget(null); this.salir(); return this.image.texture; }
   /** Vignette d'inventaire : le véritable modèle, photographié à part. */
   vignette(o: THREE.Object3D, n = 160): string {
     const s = new THREE.Scene(); s.environment = this.sc.environment; s.environmentIntensity = 0.6; const L = new THREE.DirectionalLight(0xfff0d8, 1.7); L.position.set(-2, 5, 3); s.add(L, new THREE.HemisphereLight(0xffffff, 0x806040, 0.5)); const pr = o.parent, sp = o.position.clone(), sr = o.rotation.clone(), vi = o.visible; o.visible = true; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); s.add(o); s.updateMatrixWorld(true);
@@ -45,5 +48,6 @@ export class Scene3D {
     const k = document.createElement('canvas'); k.width = k.height = n; const x = k.getContext('2d')!, im = x.createImageData(n, n); for (let j = 0; j < n; j++) im.data.set(buf.subarray((n - 1 - j) * n * 4, (n - j) * n * 4), j * n * 4); for (let i = 0; i < im.data.length; i += 4) for (let q = 0; q < 3; q++) im.data[i + q] = 255 * Math.pow(im.data[i + q] / 255, 1 / 2.2); x.putImageData(im, 0, 0); return k.toDataURL();
   }
 }
+export interface AutreScene { sc: THREE.Scene; cam: THREE.PerspectiveCamera; taille(a: number): void }
 type Cur = { p: THREE.Vector3; c: THREE.Vector3; w: number; h: number; z: Zone };
 function structuredCloneP(c: Cur): Cur { return { p: c.p.clone(), c: c.c.clone(), w: c.w, h: c.h, z: { ...c.z } }; }

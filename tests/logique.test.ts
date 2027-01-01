@@ -5,6 +5,7 @@ import { optimum, lieux, IDS } from '../src/logic/ponts';
 import { deformer, imageVersFeuille } from '../src/logic/anamorphose';
 import * as N from '../src/logic/eneide';
 import * as P from '../src/logic/partie';
+import { INDICES } from '../src/ui/indices';
 
 describe('directions', () => {
   it('se déduisent des positions', () => expect(D.cheminPolygones().join('')).toBe('GBDBGG'));
@@ -186,5 +187,19 @@ describe('partie', () => {
   it('les noms publics ne révèlent aucun code', () => {
     const noms = [...Object.values(D.OBJETS), ...Object.values(D.CONTENANTS)].map((o) => o.nom).join(' ');
     expect(noms).not.toMatch(/792|329|222|715|1991|507|2320|2319|419|634|horloge/i);
+  });
+});
+
+describe('aides', () => {
+  const tout = Object.entries(INDICES).map(([k, t]) => [k, t.join(' ').toLowerCase()] as const);
+  it('les indices ne donnent jamais une réponse', () => {
+    const codes = Object.values(D.SERRURES).flatMap((s) => (s.type === 'molettes' ? [s.code] : [])), interdits = ['horloge', 'quatre, un', ...D.CYLINDRE.map((c) => c.date)];
+    for (const [k, t] of tout) { expect(t.match(/\d{2,}/), k).toBeNull(); for (const c of [...codes, ...interdits]) expect(t.includes(c), `${k} : ${c}`).toBe(false); }
+  });
+  it('chaque énigme a trois niveaux', () => { for (const [k, t] of Object.entries(INDICES)) if (k !== 'lecture') expect(t.length, k).toBe(3); });
+  it('la progression ne nomme que les boîtes déjà vues', () => {
+    const e = P.nouvellePartie(), a = P.progression(e); expect(a.boites.map((b) => b.id)).toEqual(['mallette', 'coffre', 'ponts', 'finale']); expect([a.total, a.ouvertes, a.cachees]).toEqual([13, 0, 8]);
+    e.serrures.l_dir.ouverte = true; P.ouvrirCouvercle(e, 'mallette'); const b = P.progression(e); expect(b.boites.map((x) => x.id)).toContain('boxDouble'); expect([b.ouvertes, b.cachees]).toEqual([1, 6]);
+    for (const s of Object.values(e.serrures)) s.ouverte = true; expect(P.progression(e).ouvertes).toBe(13);
   });
 });

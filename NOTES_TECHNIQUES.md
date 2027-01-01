@@ -21,7 +21,9 @@ Toutes les données (textes, codes, positions, contenus des boîtes) sont dans `
 | `src/logic/` | règles et état de la partie, sans affichage |
 | `src/gfx/` | pièce, objets, textures et documents dessinés |
 | `src/vues.ts` | manipulations de chaque énigme |
-| `src/ui/` | inventaire, lecteur, indices |
+| `src/ui/` | inventaire, lecteur, indices, progression, introduction |
+| `src/gfx/porte.ts` | porte d’entrée, scène à part de la pièce |
+| `src/audio.ts`, `src/musique.ts` | sons et musique, calculés sur place |
 | `tests/` | vérifications logiques et joueur automatique |
 
 Le joueur automatique se lance ainsi, avec Edge installé :

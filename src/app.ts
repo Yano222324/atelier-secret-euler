@@ -10,15 +10,16 @@ import * as P from './logic/partie';
 import { Lecteur } from './ui/lecteur';
 import { Interface } from './ui/interface';
 import { vueBoite, vuePot, vuePour, vueZone, type Vue } from './vues';
-import { foyer, son } from './audio';
+import { Intro } from './ui/intro';
+import { foyer, jouerMusique, son } from './audio';
 import { contexteSalle } from './ui/indices';
 
 export const CLE = 'atelier-euler/partie', CLE_R = 'atelier-euler/reglages';
 /** Chef d'orchestre : relie l'état de la partie, la scène et l'interface. */
 export class App {
-  e: P.Etat; private portables: Partial<Record<BoxId, Boite>> = {}; pile: Vue[] = []; sel: ItemId | null = null; lecteur: Lecteur; ui: Interface; private anciens: P.Etat | null; private temps = 0; private dernier = 0; private attente = 0; reduit = false; private chaud: (() => void)[] = []; private ombre = contact(2.4, 1.9, 0, 0.095, 0, 0.5); jeu = false;
+  e: P.Etat; private portables: Partial<Record<BoxId, Boite>> = {}; pile: Vue[] = []; sel: ItemId | null = null; lecteur: Lecteur; ui: Interface; private anciens: P.Etat | null; private temps = 0; private dernier = 0; private attente = 0; reduit = false; private chaud: (() => void)[] = []; private ombre = contact(2.4, 1.9, 0, 0.095, 0, 0.5); jeu = false; intro: Intro;
   constructor(public s: Scene3D) {
-    this.anciens = P.restaurer(lire(CLE)); this.e = this.anciens ?? P.nouvellePartie(); this.ombre.visible = false; s.salle.etabli.add(this.ombre); this.ui = new Interface(this); this.lecteur = new Lecteur(this); this.salle.cle; this.brancher(); this.synchroniser(true);
+    this.anciens = P.restaurer(lire(CLE)); this.e = this.anciens ?? P.nouvellePartie(); this.ombre.visible = false; s.salle.etabli.add(this.ombre); this.intro = new Intro(this); this.ui = new Interface(this); this.lecteur = new Lecteur(this); this.salle.cle; this.brancher(); this.synchroniser(true);
   }
   get aSauvegarde() { if (!this.anciens) return false; const n = P.nouvellePartie() as any, v = this.anciens as any; return Object.keys(n).some((k) => k !== 'indices' && JSON.stringify(n[k]) !== JSON.stringify(v[k])); }
   /* ── Vues ── */
@@ -68,7 +69,9 @@ export class App {
   ecrire() { if (this.jeu) try { localStorage.setItem(CLE, P.serialiser(this.e)); } catch { this.dire('La sauvegarde automatique est indisponible dans ce navigateur.'); } }
   outils() { this.ui.outils(); }
   dire(t: string) { this.ui.dire(t); }
-  nouvelle() { this.lecteur.toutFermer(); this.versSalle(); this.sel = null; for (const id of Object.keys(OBJETS) as ItemId[]) if (!estBoite(id)) { const o = this.vign[id] || P.objetVisible(this.e, id) ? objet(id) : null; o?.removeFromParent(); } for (const b of Object.values(this.portables)) b!.g.removeFromParent(); this.e = P.nouvellePartie(); this.synchroniser(true); this.jeu = true; this.ecrire(); this.ui.maj(); }
+  /** Seul chemin vers une partie neuve : efface, montre la porte, puis ouvre l'atelier. */
+  commencer() { this.nouvelle(); this.jeu = false; this.ui.maj(); this.s.aller(this.salle.pose(), this.ui.zoneLibre(), true); this.intro.lancer(() => { this.jeu = true; this.ui.maj(); this.recadrer(); }); }
+  private nouvelle() { document.querySelector('.fin')?.remove(); this.lecteur.toutFermer(); this.versSalle(); this.sel = null; for (const id of Object.keys(OBJETS) as ItemId[]) if (!estBoite(id)) { const o = this.vign[id] || P.objetVisible(this.e, id) ? objet(id) : null; o?.removeFromParent(); } for (const b of Object.values(this.portables)) b!.g.removeFromParent(); this.e = P.nouvellePartie(); this.synchroniser(true); this.jeu = true; this.ecrire(); this.ui.maj(); }
   /* ── Entrées ── */
   private brancher() {
     const cv = this.s.cv; let act = false, bouge = false, x0 = 0, y0 = 0, lx = 0, ly = 0, pid = -1, t0: Toucher | null = null;
@@ -85,7 +88,7 @@ export class App {
   /* ── Boucle ── */
   demarrer() {
     this.dernier = performance.now(); let rendu = 0; const boucle = (n: number) => {
-      requestAnimationFrame(boucle); const dt = Math.min(0.05, (n - this.dernier) / 1000); this.dernier = n; this.temps += dt; let act = this.s.avancer(dt), om = false; for (const b of this.toutesBoites()) om = b.maj(this.reduit ? 1 : dt) || om; const T = this.s.salle.tiroir; if (T.t !== T.cible) { T.t = this.reduit ? T.cible : T.cible > T.t ? Math.min(1, T.t + dt * 2.2) : Math.max(0, T.t - dt * 2.2); om = true; } T.g.position.z = 2.5 * T.t * T.t * (3 - 2 * T.t); if (this.vue.maj?.(dt)) om = true; if (om) this.s.salir(); act ||= om; foyer(dt);
+      requestAnimationFrame(boucle); const dt = Math.min(0.05, (n - this.dernier) / 1000); this.dernier = n; this.temps += dt; jouerMusique(); if (this.intro.active) { foyer(dt); if (this.ui.reg.reduit ? n - rendu > 30 : true) { rendu = n; this.intro.maj(dt); this.s.rendre(); } return; } let act = this.s.avancer(dt), om = false; for (const b of this.toutesBoites()) om = b.maj(this.reduit ? 1 : dt) || om; const T = this.s.salle.tiroir; if (T.t !== T.cible) { T.t = this.reduit ? T.cible : T.cible > T.t ? Math.min(1, T.t + dt * 2.2) : Math.max(0, T.t - dt * 2.2); om = true; } T.g.position.z = 2.5 * T.t * T.t * (3 - 2 * T.t); if (this.vue.maj?.(dt)) om = true; if (om) this.s.salir(); act ||= om; foyer(dt);
       if (!act && this.chaud.length && !this.s.enMouvement) { this.chaud.shift()!(); this.s.salir(); }
       // au repos, une image sur deux suffit au feu
       if (act || n - rendu > 30) { rendu = n; this.s.salle.maj(this.reduit ? 3.2 : this.temps); this.s.rendre(); }

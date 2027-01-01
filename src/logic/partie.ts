@@ -118,6 +118,12 @@ export function appliquerCle(e: Etat, l: LockId, cle: ItemId): boolean {
   return true;
 }
 
+/** Avancement déduit de l'état : seules les boîtes déjà vues sont nommées. */
+export function progression(e: Etat) {
+  const B = (Object.keys(CONTENANTS) as BoxId[]).filter((b) => CONTENANTS[b].serrures.length), vues = B.filter((b) => boiteAccessible(e, b)), S = Object.values(e.serrures);
+  return { total: S.length, ouvertes: S.filter((s) => s.ouverte).length, cachees: B.length - vues.length, boites: vues.map((id) => ({ id, serrures: CONTENANTS[id].serrures.map((l) => ({ id: l, ouverte: e.serrures[l].ouverte })) })) };
+}
+
 /* ── Carré ── */
 export const grillePlots = (e: Etat): (number | null)[][] =>
   CARRE.map((r, i) => r.map((p, j) => (TROUS.some(([a, b]) => a === i + 1 && b === j + 1) ? Number(Object.keys(e.plots).find((n) => e.plots[+n]?.[0] === i + 1 && e.plots[+n]?.[1] === j + 1) ?? 0) || null : p.n)));

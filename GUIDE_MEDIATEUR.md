@@ -43,9 +43,13 @@ Les deux branches sont ensuite libres.
 
 La victoire vient de la lecture de la lettre, après avoir brisé le sceau.
 
-Les indices du jeu (« Indice ») donnent une observation, puis un geste. Ils ne donnent jamais une réponse.
+Les indices du jeu (« Indice ») ont trois niveaux : une observation, un geste, puis la méthode presque complète. Ils ne donnent jamais un code ni un mot à trouver.
 
-## Choix adaptables, tous dans `src/data.ts`
+« Progression » montre les serrures ouvertes et fermées. Seules les boîtes déjà vues y sont nommées.
+
+L’introduction se joue à chaque nouvelle partie. « Passer l’introduction » ou Échap fait gagner du temps entre deux groupes. La clé de l’entrée n’est pas un objet du jeu.
+
+## Choix adaptables, dans `src/data.ts` sauf mention contraire
 
 | Pour changer | Modifier |
 |---|---|
@@ -55,6 +59,7 @@ Les indices du jeu (« Indice ») donnent une observation, puis un geste. Ils ne
 | Découpe, solutions et marques du bois | `PIECES`, `PLATEAUX`, `POSES`, `MARQUES` |
 | Position des îles, prix, journal, dates | `LIEUX`, `LIAISONS`, `JOURNAL`, `CYLINDRE` |
 | Page de l’Énéide et coordonnées | `PAGE_42`, `ENEIDE`, `PARCHEMIN` |
+| Textes des indices | `INDICES`, dans `src/ui/indices.ts` |
 | Codes et contenu des boîtes | `SERRURES`, `CONTENANTS` |
 
 Après chaque changement : `npm test`, puis `npm run build`. Les tests signalent un carré à plusieurs solutions, un pavage faux, un minimum de pont modifié ou une page qui ne donne plus les bons mots.

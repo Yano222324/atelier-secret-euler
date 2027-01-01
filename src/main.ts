@@ -24,7 +24,7 @@ async function lancer() {
   s.taille(innerWidth, innerHeight);
   const app = new App(s);
   s.aller(s.salle.vues.salle, { x: 0, y: 0, w: innerWidth, h: innerHeight }, true); s.salle.maj(3); s.salir();
-  await s.rd.compileAsync(s.sc, s.cam); s.rendre(); app.demarrer(); app.ui.maj(); app.ui.titre(); ch.classList.add('parti'); setTimeout(() => ch.remove(), 900);
+  await s.rd.compileAsync(s.sc, s.cam); s.rendre(); if (!app.aSauvegarde) { app.intro.montrer(); await s.rd.compileAsync(s.autre!.sc, s.autre!.cam); s.rendre(); } app.demarrer(); app.ui.maj(); app.ui.titre(); ch.classList.add('parti'); setTimeout(() => ch.remove(), 900);
   // Sonde de mise au point : positions à l'écran, lecture seule. Absente de la version publique.
   if (__PROBE__ || import.meta.env.DEV) (await import('./sonde')).brancher(app);
 }
